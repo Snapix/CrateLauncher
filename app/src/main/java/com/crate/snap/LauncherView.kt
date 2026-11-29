@@ -149,11 +149,13 @@ class LauncherView(context: Context, private val prefs: SharedPreferences) : Vie
             pm.queryIntentActivities(intent, 0).forEach { info ->
                 val ai = info.activityInfo?.applicationInfo ?: return@forEach
                 if (ai.packageName != context.packageName) {
-                    all.putIfAbsent(ai.packageName, CrateApp(
-                        runCatching { ai.loadLabel(pm).toString() }.getOrDefault(ai.packageName),
-                        ai.packageName,
-                        runCatching { ai.loadIcon(pm) }.getOrNull()
-                    ))
+                    if (!all.containsKey(ai.packageName)) {
+                        all[ai.packageName] = CrateApp(
+                            runCatching { ai.loadLabel(pm).toString() }.getOrDefault(ai.packageName),
+                            ai.packageName,
+                            runCatching { ai.loadIcon(pm) }.getOrNull()
+                        )
+                    }
                 }
             }
         }
