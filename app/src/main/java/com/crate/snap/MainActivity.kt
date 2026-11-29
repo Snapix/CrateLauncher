@@ -61,7 +61,13 @@ class MainActivity : Activity() {
         wallpaperShade = null
 
         val uriString = prefs.getString("wallpaper", null)
-        if (uriString != null) {
+        if (uriString == null) {
+            wallpaperView = AmbientWallpaperView(this).apply {
+                scaleX = 1.04f
+                scaleY = 1.04f
+            }
+            root.addView(wallpaperView, 0, FrameLayout.LayoutParams(-1, -1))
+        } else {
             val uri = Uri.parse(uriString)
             val isVideo = prefs.getBoolean("wallpaper_video", false)
             wallpaperView = if (isVideo) {
