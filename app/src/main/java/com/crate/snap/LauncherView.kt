@@ -12,6 +12,9 @@ import android.view.MotionEvent
 import android.view.ViewGroup
 import kotlin.math.max
 import kotlin.math.min
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class CrateApp(
     val label: String,
@@ -272,6 +275,7 @@ class LauncherView(context: Context, private val prefs: SharedPreferences) : Vie
         drawGrid(canvas)
         drawDock(canvas)
         drawFooter(canvas)
+        postInvalidateDelayed(1000L)
     }
 
     private fun drawGrid(canvas: Canvas) {
