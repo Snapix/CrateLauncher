@@ -298,7 +298,6 @@ class LauncherView(context: Context, private val prefs: SharedPreferences) : Vie
 
             if (selected) {
                 paint.setShadowLayer(26f, 0f, 12f, Color.argb(130, 0, 0, 0))
-                setLayerType(LAYER_TYPE_SOFTWARE, null)
             }
             glass(canvas, x, y, x + w, y + h, 26f, if (selected) 105 else 58)
             paint.clearShadowLayer()
