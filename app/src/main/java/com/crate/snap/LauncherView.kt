@@ -258,7 +258,12 @@ class LauncherView(context: Context, private val prefs: SharedPreferences) : Vie
         canvas.drawText("⚙", width - 82f, 66f, paint)
         paint.textSize = 16f
         paint.color = Color.argb(190, 255, 255, 255)
-        canvas.drawText("${apps.size} apps".replace("$", "$"), width - 165f, 91f, paint)
+        canvas.drawText("${apps.size} apps", width - 165f, 91f, paint)
+        paint.textSize = 24f
+        paint.typeface = Typeface.DEFAULT_BOLD
+        paint.color = Color.WHITE
+        val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        canvas.drawText(clock, width - 235f, 60f, paint)
         paint.color = Color.WHITE
         paint.textSize = 20f
         paint.typeface = Typeface.DEFAULT_BOLD
