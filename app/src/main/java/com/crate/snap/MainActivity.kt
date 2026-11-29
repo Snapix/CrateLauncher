@@ -1,33 +1,52 @@
 package com.crate.snap
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.ColorDrawable
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.view.Window
+import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.Toast
 import android.widget.VideoView
 
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var launcher: LauncherView
+    private var wallpaperView: View? = null
+    private var wallpaperShade: View? = null
     private val prefs by lazy { getSharedPreferences("crate", MODE_PRIVATE) }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         requestWindowFeature(Window.FEATURE_NO_TITLE)
-        window.setFlags(1024, 1024)
+        window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         window.navigationBarColor = Color.BLACK
+        window.statusBarColor = Color.TRANSPARENT
+        window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
+
         root = FrameLayout(this)
         setContentView(root)
-        applyWallpaper()
+        buildWallpaper()
+
         launcher = LauncherView(this, prefs)
         root.addView(launcher, FrameLayout.LayoutParams(-1, -1))
         launcher.onAction = { handleAction(it) }
+        launcher.onFocusMotion = { x, y ->
+            wallpaperView?.animate()
+                ?.translationX(x)
+                ?.translationY(y)
+                ?.setDuration(if (prefs.getBoolean("motion", true)) 260 else 0)
+                ?.start()
+        }
     }
 
     override fun onResume() {
@@ -35,72 +54,160 @@ class MainActivity : Activity() {
         if (::launcher.isInitialized) launcher.refreshApps()
     }
 
-    private fun applyWallpaper() {
-        val uri = prefs.getString("wallpaper", null) ?: return
-        if (prefs.getBoolean("wallpaper_video", false)) {
-            val video = VideoView(this)
-            video.setVideoURI(Uri.parse(uri))
-            video.setOnPreparedListener { player ->
-                player.isLooping = true
-                player.setVolume(0f, 0f)
-                video.start()
-            }
-            root.addView(video, 0, FrameLayout.LayoutParams(-1, -1))
-        } else {
-            try {
-                contentResolver.openInputStream(Uri.parse(uri))?.use { input ->
-                    val bitmap = android.graphics.BitmapFactory.decodeStream(input)
-                    root.background = if (bitmap != null) {
-                        BitmapDrawable(resources, bitmap)
-                    } else {
-                        ColorDrawable(Color.BLACK)
+    private fun buildWallpaper() {
+        wallpaperView?.let(root::removeView)
+        wallpaperShade?.let(root::removeView)
+        wallpaperView = null
+        wallpaperShade = null
+
+        val uriString = prefs.getString("wallpaper", null)
+        if (uriString != null) {
+            val uri = Uri.parse(uriString)
+            val isVideo = prefs.getBoolean("wallpaper_video", false)
+            wallpaperView = if (isVideo) {
+                VideoView(this).apply {
+                    setVideoURI(uri)
+                    setOnPreparedListener { player ->
+                        player.isLooping = true
+                        player.setVolume(0f, 0f)
+                        player.setScreenOnWhilePlaying(false)
+                        start()
                     }
-                } ?: run {
-                    root.background = ColorDrawable(Color.BLACK)
+                    setOnErrorListener { _, _, _ ->
+                        Toast.makeText(this@MainActivity, "Wallpaper video could not be played", Toast.LENGTH_SHORT).show()
+                        true
+                    }
                 }
-            } catch (_: Exception) {
-                root.background = ColorDrawable(Color.BLACK)
+            } else {
+                ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageURI(uri)
+                }
             }
+
+            wallpaperView?.let { view ->
+                view.scaleX = 1.06f
+                view.scaleY = 1.06f
+                root.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
+                applyBlur(view)
+            }
+        }
+
+        wallpaperShade = View(this).apply {
+            setBackgroundColor(Color.argb(prefs.getInt("wallpaper_dim", 70), 0, 0, 0))
+        }
+        root.addView(wallpaperShade, 1, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun applyBlur(view: View) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && prefs.getBoolean("blur", true)) {
+            val radius = prefs.getInt("blur_radius", 28).toFloat()
+            view.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
         }
     }
 
     private fun handleAction(action: String) {
         when {
-            action.startsWith("open:") ->
-                packageManager.getLaunchIntentForPackage(action.removePrefix("open:"))?.let(::startActivity)
+            action.startsWith("open:") -> {
+                val packageName = action.removePrefix("open:")
+                val intent = packageManager.getLaunchIntentForPackage(packageName)
+                    ?: packageManager.getLeanbackLaunchIntentForPackage(packageName)
+                if (intent != null) {
+                    if (prefs.getBoolean("motion", true)) {
+                        launcher.animateLaunch { startActivity(intent) }
+                    } else {
+                        startActivity(intent)
+                    }
+                }
+            }
             action == "settings" -> showSettings()
             action == "wallpaper" -> pickWallpaper()
-            action == "hide" -> launcher.hideFocused()
             action == "system" -> startActivity(Intent(Settings.ACTION_SETTINGS))
+            action == "home" -> launcher.focusHome()
+            action == "toggle_blur" -> {
+                prefs.edit().putBoolean("blur", !prefs.getBoolean("blur", true)).apply()
+                buildWallpaper()
+            }
+            action == "toggle_motion" -> {
+                prefs.edit().putBoolean("motion", !prefs.getBoolean("motion", true)).apply()
+                launcher.refreshMotion()
+            }
             action == "reset" -> {
-                prefs.edit().remove("wallpaper").remove("wallpaper_video").apply()
-                recreate()
+                prefs.edit().remove("wallpaper").remove("wallpaper_video").remove("wallpaper_dim").apply()
+                buildWallpaper()
+            }
+            action == "reset_layout" -> {
+                prefs.edit().remove("dock").remove("hidden").apply()
+                launcher.refreshApps()
             }
         }
     }
 
     private fun showSettings() {
-        val items = arrayOf("Choose wallpaper", "Manage hidden apps", "Android settings", "Reset wallpaper")
-        android.app.AlertDialog.Builder(this)
-            .setTitle("CrateLauncher")
+        val items = arrayOf(
+            "Wallpaper",
+            "Manage favourites",
+            "Manage hidden apps",
+            "Blur: ${if (prefs.getBoolean("blur", true)) "ON" else "OFF"}",
+            "Motion: ${if (prefs.getBoolean("motion", true)) "ON" else "OFF"}",
+            "Wallpaper dim: ${prefs.getInt("wallpaper_dim", 70)}",
+            "Android settings",
+            "Reset wallpaper",
+            "Reset launcher layout"
+        ).map { it.replace("$", "$") }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("CrateLauncher  •  Glass")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> pickWallpaper()
-                    1 -> launcher.showHiddenManager()
-                    2 -> handleAction("system")
-                    3 -> handleAction("reset")
+                    1 -> launcher.showFavoritesManager()
+                    2 -> launcher.showHiddenManager()
+                    3 -> handleAction("toggle_blur")
+                    4 -> handleAction("toggle_motion")
+                    5 -> showDimDialog()
+                    6 -> handleAction("system")
+                    7 -> handleAction("reset")
+                    8 -> confirmResetLayout()
                 }
             }
             .show()
     }
 
+    private fun showDimDialog() {
+        val values = intArrayOf(0, 35, 70, 105, 140, 180)
+        val labels = values.map { "$it%" }.toTypedArray()
+        val selected = values.indexOf(prefs.getInt("wallpaper_dim", 70)).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Wallpaper dim")
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                prefs.edit().putInt("wallpaper_dim", values[which]).apply()
+                dialog.dismiss()
+                buildWallpaper()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun confirmResetLayout() {
+        AlertDialog.Builder(this)
+            .setTitle("Reset layout?")
+            .setMessage("This removes favourites and hidden-app choices. Your wallpaper is kept.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Reset") { _, _ -> handleAction("reset_layout") }
+            .show()
+    }
+
     private fun pickWallpaper() {
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
-            addCategory(Intent.CATEGORY_OPENABLE)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }, 41)
+        startActivityForResult(
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+                addCategory(Intent.CATEGORY_OPENABLE)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            },
+            41
+        )
     }
 
     @Deprecated("TV-compatible result API")
@@ -116,6 +223,6 @@ class MainActivity : Activity() {
             .putString("wallpaper", uri.toString())
             .putBoolean("wallpaper_video", contentResolver.getType(uri)?.startsWith("video/") == true)
             .apply()
-        recreate()
+        buildWallpaper()
     }
 }
