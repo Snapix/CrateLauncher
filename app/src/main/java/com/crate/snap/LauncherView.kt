@@ -1,136 +1,464 @@
 package com.crate.snap
 
+import android.animation.ValueAnimator
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.*
 import android.graphics.drawable.Drawable
-import android.view.*
-import android.app.AlertDialog
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ViewGroup
 import kotlin.math.max
 import kotlin.math.min
 
-data class CrateApp(val label: String, val packageName: String, val icon: Drawable?)
+data class CrateApp(
+    val label: String,
+    val packageName: String,
+    val icon: Drawable?
+)
 
 class LauncherView(context: Context, private val prefs: SharedPreferences) : ViewGroup(context) {
     var onAction: ((String) -> Unit)? = null
+    var onFocusMotion: ((Float, Float) -> Unit)? = null
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val apps = mutableListOf<CrateApp>()
     private val hidden = mutableSetOf<String>()
+    private val favorites = linkedSetOf<String>()
     private var focused = 0
+    private var scrollRow = 0
+    private var focusScale = 1f
+    private var focusGlow = 0f
+    private var touchDownX = 0f
+    private var touchDownY = 0f
+    private var dragging = false
+
     private val columns = 6
+    private val cardH = 148f
+    private val rowGap = 24f
+    private val top = 132f
+    private val bottomDock = 126f
+    private val left = 58f
+    private val gap = 20f
     private val pm = context.packageManager
 
     init {
         isFocusable = true
-        loadHidden()
-        refreshApps()
+        isFocusableInTouchMode = true
         setWillNotDraw(false)
+        loadPreferences()
+        refreshApps()
         requestFocus()
+        animateFocus()
+    }
+
+    private fun loadPreferences() {
+        hidden.clear()
+        hidden.addAll(prefs.getStringSet("hidden", emptySet()) ?: emptySet())
+        favorites.clear()
+        favorites.addAll(prefs.getStringSet("dock", emptySet()) ?: emptySet())
     }
 
     fun refreshApps() {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val result = pm.queryIntentActivities(intent, 0).mapNotNull {
-            val ai = it.activityInfo.applicationInfo
-            if (ai.packageName == context.packageName || hidden.contains(ai.packageName)) null
-            else CrateApp(ai.loadLabel(pm).toString(), ai.packageName, runCatching { ai.loadIcon(pm) }.getOrNull())
-        }.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
-        apps.clear(); apps.addAll(result)
+        loadPreferences()
+        val discovered = linkedMapOf<String, CrateApp>()
+
+        fun collect(category: String) {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(category)
+            pm.queryIntentActivities(intent, 0).forEach { info ->
+                val ai = info.activityInfo?.applicationInfo ?: return@forEach
+                val pkg = ai.packageName
+                if (pkg == context.packageName || hidden.contains(pkg)) return@forEach
+                val label = runCatching { ai.loadLabel(pm).toString() }.getOrDefault(pkg)
+                val icon = runCatching { ai.loadIcon(pm) }.getOrNull()
+                if (!discovered.containsKey(pkg)) {
+                    discovered[pkg] = CrateApp(label, pkg, icon)
+                }
+            }
+        }
+
+        collect(Intent.CATEGORY_LAUNCHER)
+        collect(Intent.CATEGORY_LEANBACK_LAUNCHER)
+        collect(Intent.CATEGORY_INFO)
+
+        apps.clear()
+        apps.addAll(discovered.values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }))
         focused = focused.coerceIn(0, max(0, apps.lastIndex))
-        requestLayout(); invalidate()
+        clampScroll()
+        requestLayout()
+        invalidate()
     }
 
-    private fun loadHidden() {
-        hidden.clear()
-        hidden.addAll(prefs.getStringSet("hidden", emptySet()) ?: emptySet())
+    fun refreshMotion() {
+        animateFocus()
+        invalidate()
+    }
+
+    fun focusHome() {
+        focused = 0
+        clampScroll()
+        animateFocus()
+        invalidate()
     }
 
     fun hideFocused() {
-        if (apps.isEmpty()) return
-        hidden.add(apps[focused].packageName)
-        prefs.edit().putStringSet("hidden", hidden).apply()
-        refreshApps()
+        apps.getOrNull(focused)?.let {
+            hidden.add(it.packageName)
+            favorites.remove(it.packageName)
+            persistLists()
+            refreshApps()
+        }
+    }
+
+    fun toggleFavoriteFocused() {
+        apps.getOrNull(focused)?.let {
+            if (!favorites.add(it.packageName)) favorites.remove(it.packageName)
+            persistLists()
+            invalidate()
+        }
+    }
+
+    private fun persistLists() {
+        prefs.edit().putStringSet("hidden", hidden).putStringSet("dock", favorites).apply()
+    }
+
+    fun showFavoritesManager() {
+        val all = apps.toList()
+        val names = all.map { it.label }.toTypedArray()
+        val checked = all.map { favorites.contains(it.packageName) }.toBooleanArray()
+        AlertDialog.Builder(context)
+            .setTitle("Favourites dock")
+            .setMultiChoiceItems(names, checked) { _, index, isChecked ->
+                if (isChecked) favorites.add(all[index].packageName) else favorites.remove(all[index].packageName)
+                persistLists()
+                invalidate()
+            }
+            .setPositiveButton("Done", null)
+            .show()
     }
 
     fun showHiddenManager() {
-        val all = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .map { it.activityInfo.applicationInfo }.filter { it.packageName != context.packageName }
-            .distinctBy { it.packageName }.sortedBy { it.loadLabel(pm).toString().lowercase() }
-        val names = all.map { if (hidden.contains(it.packageName)) "✓ " + it.loadLabel(pm) else "  " + it.loadLabel(pm) }.toTypedArray()
-        AlertDialog.Builder(context).setTitle("Hidden apps").setMultiChoiceItems(names, all.map { hidden.contains(it.packageName) }.toBooleanArray()) { _, i, checked ->
-            if (checked) hidden.add(all[i].packageName) else hidden.remove(all[i].packageName)
-            prefs.edit().putStringSet("hidden", hidden).apply()
-            refreshApps()
-        }.setPositiveButton("Done", null).show()
-    }
-
-    override fun onDraw(c: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat()
-        paint.shader = LinearGradient(0f, 0f, 0f, h, Color.argb(100,0,0,0), Color.argb(185,0,0,0), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w, h, paint); paint.shader = null
-        paint.color = Color.WHITE; paint.typeface = Typeface.DEFAULT_BOLD; paint.textSize = 34f
-        c.drawText("Crate", 54f, 64f, paint)
-        paint.typeface = Typeface.DEFAULT; paint.textSize = 18f; paint.color = Color.argb(210,255,255,255)
-        c.drawText("Private TV home", 54f, 91f, paint)
-        paint.textSize = 17f; paint.color = Color.WHITE
-        c.drawText("⚙", width - 78f, 68f, paint)
-        paint.color = Color.argb(180,255,255,255)
-        c.drawText("${apps.size} apps", width - 155f, 68f, paint)
-    }
-
-    override fun onMeasure(ws: Int, hs: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(ws), MeasureSpec.getSize(hs))
-    }
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {}
-
-    override fun dispatchDraw(c: Canvas) {
-        super.dispatchDraw(c)
-        if (apps.isEmpty()) {
-            paint.color = Color.WHITE; paint.textSize = 24f
-            c.drawText("No launchable apps found", 54f, height / 2f, paint); return
+        val all = linkedMapOf<String, CrateApp>()
+        fun collect(category: String) {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(category)
+            pm.queryIntentActivities(intent, 0).forEach { info ->
+                val ai = info.activityInfo?.applicationInfo ?: return@forEach
+                if (ai.packageName != context.packageName) {
+                    all.putIfAbsent(ai.packageName, CrateApp(
+                        runCatching { ai.loadLabel(pm).toString() }.getOrDefault(ai.packageName),
+                        ai.packageName,
+                        runCatching { ai.loadIcon(pm) }.getOrNull()
+                    ))
+                }
+            }
         }
-        val left = 48f; val top = 125f; val gap = 18f
-        val cardW = min(175f, (width - 2 * left - 5 * gap) / columns); val cardH = 150f; val rowGap = 22f
-        val rows = max(1, ((height - top - 70) / (cardH + rowGap)).toInt())
-        apps.take(columns * rows).forEachIndexed { i, app ->
-            val col = i % columns; val row = i / columns
-            val x = left + col * (cardW + gap); val y = top + row * (cardH + rowGap)
-            val selected = i == focused
-            paint.color = if (selected) Color.argb(235,255,255,255) else Color.argb(75,255,255,255)
-            c.drawRoundRect(x, y, x + cardW, y + cardH, 24f, 24f, paint)
-            app.icon?.let { d -> d.setBounds((x+cardW/2-32).toInt(), (y+16).toInt(), (x+cardW/2+32).toInt(), (y+80).toInt()); d.draw(c) }
-            paint.color = if (selected) Color.BLACK else Color.WHITE; paint.textSize = 17f
-            val label = if (app.label.length > 18) app.label.take(17) + "…" else app.label
-            c.drawText(label, x + (cardW - paint.measureText(label))/2, y + 112, paint)
-            if (prefs.getStringSet("dock", emptySet())?.contains(app.packageName) == true) {
-                paint.textSize = 12f; paint.color = if (selected) Color.DKGRAY else Color.LTGRAY; c.drawText("★", x+cardW-25, y+24, paint)
+        collect(Intent.CATEGORY_LAUNCHER)
+        collect(Intent.CATEGORY_LEANBACK_LAUNCHER)
+
+        val list = all.values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+        val names = list.map { it.label }.toTypedArray()
+        val checked = list.map { hidden.contains(it.packageName) }.toBooleanArray()
+
+        AlertDialog.Builder(context)
+            .setTitle("Hidden apps")
+            .setMultiChoiceItems(names, checked) { _, index, isChecked ->
+                if (isChecked) hidden.add(list[index].packageName) else hidden.remove(list[index].packageName)
+                favorites.remove(list[index].packageName)
+                persistLists()
+                refreshApps()
+            }
+            .setPositiveButton("Done", null)
+            .show()
+    }
+
+    fun animateLaunch(done: () -> Unit) {
+        if (!prefs.getBoolean("motion", true)) {
+            done()
+            return
+        }
+        animate().alpha(0f).scaleX(0.985f).scaleY(0.985f).setDuration(150).withEndAction(done).start()
+    }
+
+    private fun animateFocus() {
+        if (!prefs.getBoolean("motion", true)) {
+            focusScale = 1f
+            focusGlow = 0f
+            invalidate()
+            return
+        }
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 180
+            addUpdateListener {
+                val t = it.animatedFraction
+                focusScale = 1f + 0.035f * (1f - (1f - t) * (1f - t))
+                focusGlow = 1f - t
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    private fun maxRowsVisible(): Int =
+        max(1, ((height - top - bottomDock + 8f) / (cardH + rowGap)).toInt())
+
+    private fun rowOf(index: Int): Int = index / columns
+
+    private fun clampScroll() {
+        val maxScroll = max(0, ((apps.size - 1).coerceAtLeast(0)) / columns - maxRowsVisible() + 1)
+        scrollRow = scrollRow.coerceIn(0, maxScroll)
+        val focusedRow = rowOf(focused)
+        if (focusedRow < scrollRow) scrollRow = focusedRow
+        if (focusedRow >= scrollRow + maxRowsVisible()) scrollRow = focusedRow - maxRowsVisible() + 1
+        scrollRow = scrollRow.coerceIn(0, maxScroll)
+    }
+
+    private fun moveFocus(delta: Int) {
+        if (apps.isEmpty()) return
+        focused = (focused + delta).coerceIn(0, apps.lastIndex)
+        clampScroll()
+        animateFocus()
+        val col = focused % columns
+        onFocusMotion?.invoke((col - 2.5f) * -1.2f, 0f)
+        invalidate()
+    }
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, height.toFloat(),
+            Color.argb(40, 0, 0, 0),
+            Color.argb(155, 0, 0, 0),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        paint.shader = null
+
+        glass(canvas, 34f, 24f, width - 34f, 102f, 30f, 52)
+        paint.color = Color.WHITE
+        paint.typeface = Typeface.DEFAULT_BOLD
+        paint.textSize = 38f
+        canvas.drawText("Crate", 60f, 67f, paint)
+        paint.typeface = Typeface.DEFAULT
+        paint.textSize = 16f
+        paint.color = Color.argb(190, 255, 255, 255)
+        canvas.drawText("YOUR SPACE  •  PRIVATE  •  TV", 61f, 91f, paint)
+        paint.textSize = 17f
+        paint.color = Color.WHITE
+        canvas.drawText("⚙", width - 82f, 66f, paint)
+        paint.textSize = 16f
+        paint.color = Color.argb(190, 255, 255, 255)
+        canvas.drawText("${apps.size} apps".replace("$", "$"), width - 165f, 91f, paint)
+        paint.color = Color.WHITE
+        paint.textSize = 20f
+        paint.typeface = Typeface.DEFAULT_BOLD
+        canvas.drawText("All apps", left, 120f, paint)
+
+        if (apps.isEmpty()) {
+            glass(canvas, width / 2f - 270f, height / 2f - 80f, width / 2f + 270f, height / 2f + 80f, 32f, 48)
+            paint.color = Color.WHITE
+            paint.textSize = 24f
+            canvas.drawText("No launchable apps found", width / 2f - 145f, height / 2f, paint)
+            return
+        }
+
+        drawGrid(canvas)
+        drawDock(canvas)
+        drawFooter(canvas)
+    }
+
+    private fun drawGrid(canvas: Canvas) {
+        val cardW = min(180f, (width - 2f * left - (columns - 1) * gap) / columns)
+        val rowHeight = cardH + rowGap
+        val rows = maxRowsVisible()
+        val start = scrollRow * columns
+        val end = min(apps.size, start + rows * columns)
+
+        for (index in start until end) {
+            val local = index - start
+            val col = local % columns
+            val row = local / columns
+            val baseX = left + col * (cardW + gap)
+            val baseY = top + row * rowHeight
+            val selected = index == focused
+            val scale = if (selected) focusScale else 1f
+            val cx = baseX + cardW / 2f
+            val cy = baseY + cardH / 2f
+            val w = cardW * scale
+            val h = cardH * scale
+            val x = cx - w / 2f
+            val y = cy - h / 2f
+
+            if (selected) {
+                paint.setShadowLayer(26f, 0f, 12f, Color.argb(130, 0, 0, 0))
+                setLayerType(LAYER_TYPE_SOFTWARE, null)
+            }
+            glass(canvas, x, y, x + w, y + h, 26f, if (selected) 105 else 58)
+            paint.clearShadowLayer()
+
+            apps[index].icon?.let { icon ->
+                val iconSize = 64f
+                icon.setBounds(
+                    (cx - iconSize / 2f).toInt(),
+                    (y + 19f).toInt(),
+                    (cx + iconSize / 2f).toInt(),
+                    (y + 19f + iconSize).toInt()
+                )
+                icon.draw(canvas)
+            }
+
+            paint.color = if (selected) Color.WHITE else Color.argb(230, 255, 255, 255)
+            paint.textSize = if (selected) 17f else 16f
+            paint.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            val label = ellipsize(apps[index].label, 19)
+            canvas.drawText(label, cx - paint.measureText(label) / 2f, y + 112f, paint)
+
+            if (favorites.contains(apps[index].packageName)) {
+                paint.color = Color.argb(240, 255, 218, 92)
+                paint.textSize = 18f
+                canvas.drawText("★", x + w - 28f, y + 26f, paint)
+            }
+
+            if (selected && focusGlow > 0f) {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 2.5f
+                paint.color = Color.argb((focusGlow * 130).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(x - 2f, y - 2f, x + w + 2f, y + h + 2f, 28f, 28f, paint)
+                paint.style = Paint.Style.FILL
             }
         }
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (apps.isEmpty()) return true
-        val maxVisible = min(apps.size, columns * max(1, ((height - 195) / 172f).toInt()))
-        when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_RIGHT -> focused = min(focused + 1, maxVisible - 1)
-            KeyEvent.KEYCODE_DPAD_LEFT -> focused = max(focused - 1, 0)
-            KeyEvent.KEYCODE_DPAD_DOWN -> focused = min(focused + columns, maxVisible - 1)
-            KeyEvent.KEYCODE_DPAD_UP -> focused = max(focused - columns, 0)
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { onAction?.invoke("open:" + apps[focused].packageName); return true }
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> { onAction?.invoke("settings"); return true }
-            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL -> { hideFocused(); return true }
-            else -> return super.onKeyDown(keyCode, event)
+    private fun drawDock(canvas: Canvas) {
+        val dock = apps.filter { favorites.contains(it.packageName) }.take(8)
+        if (dock.isEmpty()) return
+
+        val dockW = min(width - 120f, dock.size * 90f + 36f)
+        val dockL = (width - dockW) / 2f
+        val dockT = height - bottomDock + 18f
+        glass(canvas, dockL, dockT, dockL + dockW, height - 24f, 32f, 72)
+
+        dock.forEachIndexed { i, app ->
+            val cx = dockL + 38f + i * 90f
+            app.icon?.let {
+                it.setBounds((cx - 26).toInt(), (dockT + 16).toInt(), (cx + 26).toInt(), (dockT + 68).toInt())
+                it.draw(canvas)
+            }
         }
-        invalidate(); return true
     }
 
-    override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.action != MotionEvent.ACTION_UP) return true
-        if (e.x > width - 125 && e.y < 105) { onAction?.invoke("settings"); return true }
-        val left=48f; val top=125f; val gap=18f; val cardW=min(175f,(width-96f-5*gap)/6); val cardH=150f; val rowGap=22f
-        val col=((e.x-left)/(cardW+gap)).toInt(); val row=((e.y-top)/(cardH+rowGap)).toInt(); val index=row*columns+col
-        if (col in 0 until columns && index in apps.indices) onAction?.invoke("open:" + apps[index].packageName)
+    private fun drawFooter(canvas: Canvas) {
+        paint.color = Color.argb(175, 255, 255, 255)
+        paint.textSize = 14f
+        val rowCount = max(1, (apps.size + columns - 1) / columns)
+        canvas.drawText("OK  Open    •    A  Favourite    •    DEL  Hide    •    MENU  Settings", left, height - 18f, paint)
+        paint.textAlign = Paint.Align.RIGHT
+        canvas.drawText("ROW ${rowOf(focused) + 1}/$rowCount".replace("$", "$"), width - 58f, height - 18f, paint)
+        paint.textAlign = Paint.Align.LEFT
+    }
+
+    private fun glass(canvas: Canvas, l: Float, t: Float, r: Float, b: Float, radius: Float, alpha: Int) {
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb(alpha, 255, 255, 255)
+        canvas.drawRoundRect(l, t, r, b, radius, radius, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.2f
+        paint.color = Color.argb(92, 255, 255, 255)
+        canvas.drawRoundRect(l, t, r, b, radius, radius, paint)
+        paint.style = Paint.Style.FILL
+    }
+
+    private fun ellipsize(value: String, maxChars: Int): String =
+        if (value.length > maxChars) value.take(maxChars - 1) + "…" else value
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (apps.isEmpty()) {
+            if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_SETTINGS) onAction?.invoke("settings")
+            return true
+        }
+
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_RIGHT -> moveFocus(1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> moveFocus(-1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> moveFocus(columns)
+            KeyEvent.KEYCODE_DPAD_UP -> moveFocus(-columns)
+            KeyEvent.KEYCODE_PAGE_DOWN -> moveFocus(columns * maxRowsVisible())
+            KeyEvent.KEYCODE_PAGE_UP -> moveFocus(-columns * maxRowsVisible())
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                onAction?.invoke("open:" + apps[focused].packageName)
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                toggleFavoriteFocused()
+                return true
+            }
+            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL -> {
+                hideFocused()
+                return true
+            }
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> {
+                onAction?.invoke("settings")
+                return true
+            }
+            KeyEvent.KEYCODE_HOME -> {
+                focusHome()
+                return true
+            }
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        return true
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touchDownX = event.x
+                touchDownY = event.y
+                dragging = false
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dy = event.y - touchDownY
+                if (kotlin.math.abs(dy) > 14f) {
+                    dragging = true
+                    val rows = max(1, ((-dy) / (cardH + rowGap)).toInt())
+                    if (rows > 0) {
+                        scrollRow = (scrollRow + if (dy < 0) rows else -rows).coerceAtLeast(0)
+                        touchDownY = event.y
+                        clampScroll()
+                        invalidate()
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (dragging) return true
+                if (event.x > width - 125f && event.y < 112f) {
+                    onAction?.invoke("settings")
+                    return true
+                }
+
+                val cardW = min(180f, (width - 2f * left - (columns - 1) * gap) / columns)
+                val rowHeight = cardH + rowGap
+                val col = ((event.x - left) / (cardW + gap)).toInt()
+                val localRow = ((event.y - top) / rowHeight).toInt()
+                val index = scrollRow * columns + localRow * columns + col
+                if (col in 0 until columns && localRow >= 0 && index in apps.indices) {
+                    focused = index
+                    animateFocus()
+                    invalidate()
+                    onAction?.invoke("open:" + apps[index].packageName)
+                }
+                return true
+            }
+        }
         return true
     }
 }
