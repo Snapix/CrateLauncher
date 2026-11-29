@@ -114,6 +114,12 @@ class MainActivity : Activity() {
 
     private fun handleAction(action: String) {
         when {
+            action.startsWith("info:") -> {
+                val packageName = action.removePrefix("info:")
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:$packageName")
+                })
+            }
             action.startsWith("open:") -> {
                 val packageName = action.removePrefix("open:")
                 val intent = packageManager.getLaunchIntentForPackage(packageName)
