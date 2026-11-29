@@ -34,6 +34,11 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon --max-workers=1 --stacktrace :app:assembleDebug
 
+      - name: Verify launcher source
+        run: |
+          test -f app/src/main/java/com/crate/snap/MainActivity.kt
+          test -f app/src/main/java/com/crate/snap/LauncherView.kt
+
       - name: Verify APK
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
