@@ -1,0 +1,1 @@
+# CrateLauncher release rules
