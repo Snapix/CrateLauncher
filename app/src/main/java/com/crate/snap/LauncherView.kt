@@ -6,7 +6,7 @@ import android.content.SharedPreferences
 import android.graphics.*
 import android.graphics.drawable.Drawable
 import android.view.*
-import android.widget.AlertDialog
+import android.app.AlertDialog
 import kotlin.math.max
 import kotlin.math.min
 
