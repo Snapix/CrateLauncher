@@ -357,7 +357,7 @@ class LauncherView(context: Context, private val prefs: SharedPreferences) : Vie
         paint.color = Color.argb(175, 255, 255, 255)
         paint.textSize = 14f
         val rowCount = max(1, (apps.size + columns - 1) / columns)
-        canvas.drawText("OK  Open    •    A  Favourite    •    DEL  Hide    •    MENU  Settings", left, height - 18f, paint)
+        canvas.drawText("OK Open  •  A Favourite  •  X Info  •  DEL Hide  •  MENU Settings", left, height - 18f, paint)
         paint.textAlign = Paint.Align.RIGHT
         canvas.drawText("ROW ${rowOf(focused) + 1}/$rowCount".replace("$", "$"), width - 58f, height - 18f, paint)
         paint.textAlign = Paint.Align.LEFT
@@ -396,6 +396,10 @@ class LauncherView(context: Context, private val prefs: SharedPreferences) : Vie
             }
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                 toggleFavoriteFocused()
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_X -> {
+                apps.getOrNull(focused)?.let { onAction?.invoke("info:" + it.packageName) }
                 return true
             }
             KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL -> {
