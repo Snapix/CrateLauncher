@@ -1,0 +1,26 @@
+name: crate_launcher
+description: "CrateLauncher — Liquid-glass Android TV & Google TV launcher built with Flutter and Dart."
+publish_to: 'none'
+version: 2.0.0+2
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  shaders:
+    - shaders/fluid_glass.frag
+    - shaders/glass_surface.frag
+    - shaders/glass_group.frag
+    - shaders/ambient_backdrop.frag
