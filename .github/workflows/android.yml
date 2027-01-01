@@ -69,7 +69,7 @@ jobs:
             PRERELEASE_FLAG="--prerelease"
           fi
           NOTES=$(printf '%s\n' \
-            'CrateLauncher v2.0.0 Flutter Liquid Glass build for Android TV / Google TV.' \
+            'CrateLauncher v2.1.0 Material 3 Expressive build for Android TV / Google TV.' \
             '' \
             'Install & set as default launcher via ADB:' \
             '```bash' \

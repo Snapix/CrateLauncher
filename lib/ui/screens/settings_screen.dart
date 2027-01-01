@@ -1,21 +1,16 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../glass/glass_surface.dart';
 import '../../models/launcher_models.dart';
 import '../../services/platform_bridge.dart';
 import '../../state/launcher_controller.dart';
-import '../../theme/launcher_themes.dart';
-import '../widgets/tv_focus_surface.dart';
+import '../widgets/m3_expressive.dart';
 
-/// Comprehensive TV Launcher Settings Center.
-/// NOTE: Liquid-glass optical parameters are intentionally locked to maximum
-/// accuracy and quality — NO liquid glass settings editors appear here.
+/// Clean Material 3 Expressive Settings screen using the user's exact
+/// uploaded Material Theme Builder color schemes (Light/Dark/Auto/AMOLED + Contrast).
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.controller, required this.time});
-
+  const SettingsScreen({super.key, required this.controller});
   final LauncherController controller;
-  final double time;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -25,65 +20,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _section = 0;
 
   static const _sections = [
-    ('Default Launcher & ADB', Icons.home_rounded),
-    ('Themes & Wallpapers', Icons.palette_rounded),
-    ('Layout & Icons', Icons.grid_view_rounded),
-    ('Profiles & Security', Icons.shield_rounded),
-    ('Accessibility & Motion', Icons.accessibility_new_rounded),
-    ('System, Backup & FOSS', Icons.backup_rounded),
+    ('Default Launcher', Icons.home_rounded),
+    ('Material Theme', Icons.palette_rounded),
+    ('Home & Clock', Icons.schedule_rounded),
+    ('System & Backup', Icons.settings_rounded),
   ];
 
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
-    final isLight = c.isLightTheme;
-    final fg = tvTextPrimary(isLight, highContrast: c.highContrastText);
+    final cs = Theme.of(context).colorScheme;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Left category rail
+        // Left navigation rail
         SizedBox(
-          width: 274,
-          child: GlassSurface(
-            borderRadius: 30,
+          width: 244,
+          child: Container(
             padding: const EdgeInsets.all(14),
-            isLightTheme: isLight,
-            time: widget.time,
-            frost: 20,
+            decoration: BoxDecoration(
+              color: cs.surfaceContainer,
+              borderRadius: BorderRadius.circular(30),
+            ),
             child: ListView.separated(
               itemCount: _sections.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (_, idx) {
                 final (label, icon) = _sections[idx];
                 final active = idx == _section;
-                return TvFocusSurface(
-                  borderRadius: 20,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 13,
-                  ),
-                  focusColor: c.accentColor,
-                  isLightTheme: isLight,
-                  tintOpacity: active ? 0.28 : 0.08,
-                  animDuration: c.focusAnimDuration,
+                return ExpressiveCard(
+                  borderRadius: active ? 22 : 16,
+                  focusedBorderRadius: 28,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                  surfaceColor: active ? cs.primaryContainer : Colors.transparent,
+                  focusedSurfaceColor: active ? cs.primary : cs.secondaryContainer,
+                  showFocusRing: true,
                   focusScale: 1.03,
+                  reducedMotion: c.reducedMotion,
                   onPressed: () => setState(() => _section = idx),
                   child: Row(
                     children: [
                       Icon(
                         icon,
-                        size: 19,
-                        color: active ? c.accentColor : fg.withValues(alpha: 0.8),
+                        size: 20,
+                        color: active ? cs.onPrimaryContainer : cs.onSurfaceVariant,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           label,
-                          style: TextStyle(
-                            fontSize: 13.5 * c.fontScale,
+                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontSize: 14 * c.fontScale,
+                            color: active ? cs.onPrimaryContainer : cs.onSurface,
                             fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                            color: fg,
                           ),
                         ),
                       ),
@@ -95,23 +85,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         const SizedBox(width: 18),
-        // Right settings panel
+        // Right panel with animated switch
         Expanded(
-          child: GlassSurface(
-            borderRadius: 30,
-            padding: const EdgeInsets.all(26),
-            isLightTheme: isLight,
-            time: widget.time,
-            frost: 22,
-            child: SingleChildScrollView(
-              child: switch (_section) {
-                0 => _buildDefaultLauncher(c),
-                1 => _buildThemes(c),
-                2 => _buildLayout(c),
-                3 => _buildProfiles(c),
-                4 => _buildAccessibility(c),
-                _ => _buildSystemBackup(c),
-              },
+          child: Container(
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainer,
+              borderRadius: BorderRadius.circular(30),
+            ),
+            child: AnimatedSwitcher(
+              duration: c.reducedMotion ? Duration.zero : M3Motion.standard,
+              switchInCurve: M3Motion.effects,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0.03, 0),
+                    end: Offset.zero,
+                  ).animate(anim),
+                  child: child,
+                ),
+              ),
+              child: SingleChildScrollView(
+                key: ValueKey(_section),
+                child: switch (_section) {
+                  0 => _buildDefaultLauncher(c, cs),
+                  1 => _buildTheme(c, cs),
+                  2 => _buildHomeClock(c, cs),
+                  _ => _buildSystem(c, cs),
+                },
+              ),
             ),
           ),
         ),
@@ -119,597 +122,302 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildDefaultLauncher(LauncherController c) {
-    final isLight = c.isLightTheme;
-    final fg = tvTextPrimary(isLight);
-    final sub = tvTextSecondary(isLight);
+  Widget _buildDefaultLauncher(LauncherController c, ColorScheme cs) {
     final isDef = c.systemStatus.isDefaultLauncher;
     final cmds = c.adbCommands;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _heading('Default Launcher Setup', fg),
+        _heading('Default Launcher Setup', cs),
         const SizedBox(height: 6),
         Text(
           isDef
               ? 'CrateLauncher is currently your active Android TV / Google TV home launcher.'
-              : 'Set CrateLauncher as your default home screen using the Android prompt below, or via ADB if your Google TV firmware locks the Home role.',
-          style: TextStyle(fontSize: 13.5 * c.fontScale, color: sub),
+              : 'Use the Android Home prompt below or run the ADB command if your TV blocks the prompt.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: cs.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 16),
         Wrap(
           spacing: 12,
           runSpacing: 10,
           children: [
-            TvGlassPillButton(
-              label: isDef ? 'Already Default Home' : 'Prompt Set as Default Launcher',
+            ExpressiveButton(
+              label: isDef ? 'Default Home Active' : 'Set as Default Launcher',
               icon: isDef ? Icons.check_circle_rounded : Icons.home_rounded,
               isPrimary: !isDef,
-              accentColor: isDef ? const Color(0xFF42F0BE) : const Color(0xFFFFB24D),
-              isLightTheme: isLight,
+              reducedMotion: c.reducedMotion,
               onPressed: c.requestDefaultLauncher,
             ),
-            TvGlassPillButton(
-              label: 'Open Home App Settings',
+            ExpressiveButton(
+              label: 'Home App Settings',
               icon: Icons.settings_rounded,
-              isLightTheme: isLight,
+              reducedMotion: c.reducedMotion,
               onPressed: () => PlatformBridge.openSystemSettings('home'),
             ),
-            TvGlassPillButton(
-              label: 'Re-run First-Time Wizard',
+            ExpressiveButton(
+              label: 'Welcome Setup',
               icon: Icons.auto_fix_high_rounded,
-              isLightTheme: isLight,
+              reducedMotion: c.reducedMotion,
               onPressed: c.reopenOnboarding,
             ),
           ],
         ),
         const SizedBox(height: 22),
-        _heading('ADB Commands (Copyable)', fg, small: true),
+        _heading('ADB Commands', cs, small: true),
         const SizedBox(height: 10),
-        _adbBlock(
-          '1. Set CrateLauncher as Default Home',
-          cmds['setDefault'] ?? '',
-          c,
-        ),
-        _adbBlock(
-          '2. Verify Active Home Activity',
-          cmds['verify'] ?? '',
-          c,
-        ),
-        _adbBlock(
-          '3. Optional — Disable Stock Google TV Launcher',
-          cmds['disableGoogleTv'] ?? '',
-          c,
-        ),
-        _adbBlock(
-          '4. Optional — Disable Stock Android TV Launcher',
-          cmds['disableAndroidTv'] ?? '',
-          c,
-        ),
-        _adbBlock(
-          '5. Restore Stock Google TV Launcher',
-          cmds['restoreGoogleTv'] ?? '',
-          c,
-        ),
+        _adbRow('Set Default Home', cmds['setDefault'] ?? '', c, cs),
+        _adbRow('Verify Active Home', cmds['verify'] ?? '', c, cs),
+        _adbRow('Disable Stock Google TV', cmds['disableGoogleTv'] ?? '', c, cs),
+        _adbRow('Restore Stock Google TV', cmds['restoreGoogleTv'] ?? '', c, cs),
       ],
     );
   }
 
-  Widget _adbBlock(String title, String cmd, LauncherController c) {
-    final isLight = c.isLightTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: isLight ? 0.08 : 0.34),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 12 * c.fontScale,
-                      fontWeight: FontWeight.w700,
-                      color: tvTextPrimary(isLight),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  SelectableText(
-                    cmd,
-                    style: TextStyle(
-                      fontSize: 12 * c.fontScale,
-                      fontFamily: 'monospace',
-                      color: c.accentColor,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            TvGlassPillButton(
-              label: 'Copy',
-              icon: Icons.copy_rounded,
-              isLightTheme: isLight,
-              fontScale: c.fontScale * 0.85,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: cmd));
-                c.showToast('ADB command copied');
-              },
-            ),
-          ],
-        ),
+  Widget _adbRow(
+    String title,
+    String cmd,
+    LauncherController c,
+    ColorScheme cs,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(20),
       ),
-    );
-  }
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: cs.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                SelectableText(
+                  cmd,
+                  style: TextStyle(
+                    fontSize: 12 * c.fontScale,
+                    fontFamily: 'monospace',
+                    color: cs.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          ExpressiveButton(
+            label: 'Copy',
+            icon: Icons.copy_rounded,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            reducedMotion: c.reducedMotion,
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: cmd));
+              c.showToast('ADB command copied');
+            },
+          ),
+        ],
+      ),
+    ),
+  );
 
-  Widget _buildThemes(LauncherController c) {
-    final isLight = c.isLightTheme;
-    final fg = tvTextPrimary(isLight);
-    final sub = tvTextSecondary(isLight);
-
+  Widget _buildTheme(LauncherController c, ColorScheme cs) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _heading('Theme Mode', fg),
-        const SizedBox(height: 10),
+        _heading('Material 3 Expressive Theme', cs),
+        const SizedBox(height: 6),
+        Text(
+          'Uses your uploaded Material Theme Builder color palette with Lora & ABeeZee typography.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: cs.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 16),
+        _heading('Mode', cs, small: true),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 10,
           runSpacing: 8,
           children: [
             for (final mode in AppThemeMode.values)
-              TvGlassPillButton(
+              ExpressiveButton(
                 label: mode.name.toUpperCase(),
                 isPrimary: c.themeMode == mode,
-                accentColor: c.accentColor,
-                isLightTheme: isLight,
+                reducedMotion: c.reducedMotion,
                 onPressed: () => c.setThemeMode(mode),
               ),
           ],
         ),
         const SizedBox(height: 20),
-        _heading('Ambient & Seasonal Theme Packs', fg, small: true),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final preset in kThemePresets)
-              TvGlassPillButton(
-                label: '${preset.name} • ${preset.category}',
-                icon: Icons.auto_awesome_rounded,
-                isPrimary: c.themePresetId == preset.id && c.activeWallpaperIndex == -1,
-                accentColor: preset.palette.orb1.withValues(alpha: 1.0),
-                isLightTheme: isLight,
-                onPressed: () => c.setThemePreset(preset.id),
-              ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        _heading('Accent Color Presets', fg, small: true),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 12,
-          runSpacing: 10,
-          children: [
-            for (final color in kAccentPresets)
-              GestureDetector(
-                onTap: () => c.setAccentColor(color),
-                child: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: color,
-                    border: Border.all(
-                      color: c.accentColor.toARGB32() == color.toARGB32()
-                          ? Colors.white
-                          : Colors.white.withValues(alpha: 0.25),
-                      width: c.accentColor.toARGB32() == color.toARGB32() ? 3.5 : 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(color: color.withValues(alpha: 0.45), blurRadius: 12),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        _toggleRow(
-          'Focus-Based Background Color Glow',
-          'Tint the ambient aurora softly with the focused app icon dominant color.',
-          c.dynamicFocusColor,
-          c.setDynamicFocusColor,
-          c,
-        ),
-        const SizedBox(height: 20),
-        _heading('Custom Wallpapers', fg, small: true),
+        _heading('Contrast Level', cs, small: true),
         const SizedBox(height: 8),
-        Text(
-          'Pick local images for your wallpaper or photo frame. Leave empty for the live animated GLSL aurora.',
-          style: TextStyle(fontSize: 12.5 * c.fontScale, color: sub),
-        ),
-        const SizedBox(height: 10),
         Wrap(
           spacing: 10,
-          runSpacing: 10,
+          runSpacing: 8,
           children: [
-            TvGlassPillButton(
-              label: 'Pick Local Wallpaper',
-              icon: Icons.wallpaper_rounded,
-              isPrimary: true,
-              accentColor: c.accentColor,
-              isLightTheme: isLight,
-              onPressed: c.addCustomWallpaper,
-            ),
-            TvGlassPillButton(
-              label: 'Use Animated Aurora',
-              icon: Icons.waves_rounded,
-              isLightTheme: isLight,
-              onPressed: () => c.selectWallpaperIndex(-1),
-            ),
-            if (c.wallpaperPaths.isNotEmpty)
-              TvGlassPillButton(
-                label: 'Clear Wallpapers (${c.wallpaperPaths.length})',
-                icon: Icons.delete_outline_rounded,
-                isLightTheme: isLight,
-                onPressed: c.clearCustomWallpapers,
+            for (final contrast in ThemeContrast.values)
+              ExpressiveButton(
+                label: contrast.name.toUpperCase(),
+                isPrimary: c.themeContrast == contrast,
+                reducedMotion: c.reducedMotion,
+                onPressed: () => c.setThemeContrast(contrast),
               ),
           ],
         ),
-        if (c.wallpaperPaths.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _toggleRow(
-            'Rotate Wallpapers on Startup',
-            'Cycle through your saved local wallpapers automatically.',
-            c.rotateWallpapers,
-            c.setRotateWallpapers,
-            c,
-          ),
-          _sliderRow(
-            'Wallpaper Dim',
-            '${(c.wallpaperDim * 100).round()}%',
-            c.wallpaperDim,
-            0.0,
-            0.78,
-            c.setWallpaperDim,
-            c,
-          ),
-        ],
+        const SizedBox(height: 20),
+        _swatchPreview(cs),
+        const SizedBox(height: 16),
+        _toggleRow(
+          'App Icon Focus Accent',
+          'Tint app card focus ring with each app icon’s dominant color.',
+          c.dynamicAccentTint,
+          c.setDynamicAccentTint,
+          c,
+          cs,
+        ),
+        _toggleRow(
+          'Reduced Motion',
+          'Turn off spring bounces and drifting background shapes.',
+          c.reducedMotion,
+          c.setReducedMotion,
+          c,
+          cs,
+        ),
       ],
     );
   }
 
-  Widget _buildLayout(LauncherController c) {
-    final isLight = c.isLightTheme;
-    final fg = tvTextPrimary(isLight);
+  Widget _swatchPreview(ColorScheme cs) {
+    final swatches = [
+      ('Primary', cs.primary, cs.onPrimary),
+      ('Primary Container', cs.primaryContainer, cs.onPrimaryContainer),
+      ('Secondary', cs.secondary, cs.onSecondary),
+      ('Tertiary', cs.tertiary, cs.onTertiary),
+    ];
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final (name, bg, fg) in swatches)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Text(
+              name,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg),
+            ),
+          ),
+      ],
+    );
+  }
 
+  Widget _buildHomeClock(LauncherController c, ColorScheme cs) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _heading('Icon Style & Labels', fg),
+        _heading('Clock & Weather Widgets', cs),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            for (final style in ClockDisplayStyle.values)
+              ExpressiveButton(
+                label: 'Clock: ${style.name}',
+                isPrimary: c.clockStyle == style,
+                reducedMotion: c.reducedMotion,
+                onPressed: () => c.setClockStyle(style),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _toggleRow(
+          '24-Hour Clock',
+          'Use 24-hour format instead of 12-hour AM/PM.',
+          c.use24HourClock,
+          c.set24HourClock,
+          c,
+          cs,
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Weather city: ${c.weatherCity}',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: cs.onSurface,
+                ),
+              ),
+            ),
+            ExpressiveButton(
+              label: 'Change City',
+              icon: Icons.edit_location_alt_rounded,
+              reducedMotion: c.reducedMotion,
+              onPressed: () => _editCityDialog(context, c),
+            ),
+            const SizedBox(width: 8),
+            ExpressiveButton(
+              label: 'Refresh',
+              icon: Icons.refresh_rounded,
+              reducedMotion: c.reducedMotion,
+              onPressed: () => c.refreshWeather(),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _heading('Icons & Grid', cs, small: true),
         const SizedBox(height: 10),
         Wrap(
           spacing: 10,
           children: [
             for (final shape in IconShapeStyle.values)
-              TvGlassPillButton(
+              ExpressiveButton(
                 label: shape.name.toUpperCase(),
                 isPrimary: c.iconShape == shape,
-                accentColor: c.accentColor,
-                isLightTheme: isLight,
+                reducedMotion: c.reducedMotion,
                 onPressed: () => c.setIconShape(shape),
               ),
           ],
         ),
-        const SizedBox(height: 12),
-        _sliderRow(
-          'Icon Size',
-          '${(c.iconSize * 100).round()}%',
-          c.iconSize,
-          0.85,
-          1.25,
-          c.setIconSize,
-          c,
-        ),
-        _toggleRow(
-          'Show App Labels',
-          'Display app names beneath icons on the home grid and app library.',
-          c.showLabels,
-          c.setShowLabels,
-          c,
-        ),
-        const SizedBox(height: 16),
-        _heading('Dock & Grid Density', fg, small: true),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          children: [
-            for (final pos in DockPosition.values)
-              TvGlassPillButton(
-                label: 'Dock: ${pos.name}',
-                isPrimary: c.dockPosition == pos,
-                accentColor: c.accentColor,
-                isLightTheme: isLight,
-                onPressed: () => c.setDockPosition(pos),
-              ),
-          ],
-        ),
         const SizedBox(height: 8),
+        _toggleRow('Show App Labels', 'Show names under app icons.', c.showLabels, c.setShowLabels, c, cs),
+        _sliderRow('Dock Size', '${c.dockSize} apps', c.dockSize.toDouble(), 4, 8, (v) => c.setDockSize(v.round()), cs),
+        _sliderRow('Grid Columns', '${c.gridColumns} cols', c.gridColumns.toDouble(), 4, 8, (v) => c.setGridColumns(v.round()), cs),
+        _sliderRow('Icon Size', '${(c.iconSize * 100).round()}%', c.iconSize, 0.85, 1.2, c.setIconSize, cs),
+        _sliderRow('Font Scale', '${(c.fontScale * 100).round()}%', c.fontScale, 0.85, 1.3, c.setFontScale, cs),
+        _sliderRow('Overscan X', '${c.overscanX.round()} px', c.overscanX, 0, 72, (v) => c.setOverscan(v, c.overscanY), cs),
+        _sliderRow('Overscan Y', '${c.overscanY.round()} px', c.overscanY, 0, 56, (v) => c.setOverscan(c.overscanX, v), cs),
         _sliderRow(
-          'Favorites Dock Size',
-          '${c.dockSize} apps',
-          c.dockSize.toDouble(),
-          4,
-          8,
-          (v) => c.setDockSize(v.round()),
-          c,
-        ),
-        _sliderRow(
-          'Grid Columns',
-          '${c.gridColumns} cols',
-          c.gridColumns.toDouble(),
-          4,
-          8,
-          (v) => c.setGridColumns(v.round()),
-          c,
-        ),
-        _toggleRow(
-          'Compact Density',
-          'Tighter spacing between cards so more apps fit on screen.',
-          c.compactDensity,
-          c.setCompactDensity,
-          c,
-        ),
-        const SizedBox(height: 16),
-        _heading('Home Rows (Show / Hide / Reorder)', fg, small: true),
-        const SizedBox(height: 8),
-        for (final row in c.rowOrder)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    row.label,
-                    style: TextStyle(fontSize: 13.5 * c.fontScale, color: fg),
-                  ),
-                ),
-                TvGlassPillButton(
-                  label: '',
-                  icon: Icons.arrow_upward_rounded,
-                  padding: const EdgeInsets.all(8),
-                  isLightTheme: isLight,
-                  onPressed: () => c.moveRow(row, -1),
-                ),
-                const SizedBox(width: 6),
-                TvGlassPillButton(
-                  label: '',
-                  icon: Icons.arrow_downward_rounded,
-                  padding: const EdgeInsets.all(8),
-                  isLightTheme: isLight,
-                  onPressed: () => c.moveRow(row, 1),
-                ),
-                const SizedBox(width: 8),
-                TvGlassPillButton(
-                  label: c.hiddenRows.contains(row) ? 'Hidden' : 'Shown',
-                  isPrimary: !c.hiddenRows.contains(row),
-                  accentColor: c.accentColor,
-                  isLightTheme: isLight,
-                  fontScale: c.fontScale * 0.85,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  onPressed: () => c.toggleRowVisibility(row),
-                ),
-              ],
-            ),
-          ),
-        const SizedBox(height: 16),
-        _heading('Startup / Open on Boot App', fg, small: true),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            TvGlassPillButton(
-              label: 'None (Stay on Home)',
-              isPrimary: c.startupPackage.isEmpty,
-              accentColor: c.accentColor,
-              isLightTheme: isLight,
-              onPressed: () => c.setStartupPackage(''),
-            ),
-            for (final app in c.visibleApps.take(8))
-              TvGlassPillButton(
-                label: c.displayLabelFor(app),
-                isPrimary: c.startupPackage == app.packageName,
-                accentColor: c.accentColor,
-                isLightTheme: isLight,
-                onPressed: () => c.setStartupPackage(app.packageName),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildProfiles(LauncherController c) {
-    final isLight = c.isLightTheme;
-    final fg = tvTextPrimary(isLight);
-    final sub = tvTextSecondary(isLight);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _heading('User Profiles & Kids Mode', fg),
-        const SizedBox(height: 8),
-        Text(
-          'Each profile keeps its own favorites dock, hidden apps, folders, and custom labels.',
-          style: TextStyle(fontSize: 13 * c.fontScale, color: sub),
-        ),
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 12,
-          runSpacing: 10,
-          children: [
-            for (final p in c.profiles)
-              TvGlassPillButton(
-                label: p.isKids ? '${p.name} (Kids)' : p.name,
-                icon: p.isKids ? Icons.child_care_rounded : Icons.person_rounded,
-                isPrimary: p.id == c.activeProfile.id,
-                accentColor: p.accentColor,
-                isLightTheme: isLight,
-                onPressed: () => c.switchProfile(p.id),
-              ),
-            TvGlassPillButton(
-              label: 'New Profile',
-              icon: Icons.person_add_rounded,
-              isLightTheme: isLight,
-              onPressed: () => _addProfileDialog(context, c),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        _heading('Parental & Settings PIN Lock', fg, small: true),
-        const SizedBox(height: 8),
-        Text(
-          c.hasPin
-              ? 'PIN lock is enabled for protected settings.'
-              : 'Optional 4-digit PIN lock for layout and kids-mode exit.',
-          style: TextStyle(fontSize: 13 * c.fontScale, color: sub),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 10,
-          children: [
-            TvGlassPillButton(
-              label: c.hasPin ? 'Change PIN' : 'Set 4-Digit PIN',
-              icon: Icons.lock_rounded,
-              accentColor: const Color(0xFFFFB24D),
-              isLightTheme: isLight,
-              onPressed: () => _setPinDialog(context, c),
-            ),
-            if (c.hasPin)
-              TvGlassPillButton(
-                label: 'Disable PIN',
-                icon: Icons.lock_open_rounded,
-                isLightTheme: isLight,
-                onPressed: () => c.setPin(''),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildAccessibility(LauncherController c) {
-    final isLight = c.isLightTheme;
-    final fg = tvTextPrimary(isLight);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _heading('Motion, Clock & Accessibility', fg),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 10,
-          children: [
-            for (final sp in FocusSpeed.values)
-              TvGlassPillButton(
-                label: 'Focus: ${sp.name}',
-                isPrimary: c.focusSpeed == sp,
-                accentColor: c.accentColor,
-                isLightTheme: isLight,
-                onPressed: () => c.setFocusSpeed(sp),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        _toggleRow(
-          '24-Hour Clock',
-          'Switch between 24-hour and 12-hour AM/PM clock display.',
-          c.use24HourClock,
-          c.set24HourClock,
-          c,
-        ),
-        _toggleRow(
-          'Reduced Motion Mode',
-          'Minimizes spring bounce and backdrop drift for accessibility comfort.',
-          c.reducedMotion,
-          c.setReducedMotion,
-          c,
-        ),
-        _toggleRow(
-          'High-Contrast Text',
-          'Boosts foreground label opacity across all TV cards and rows.',
-          c.highContrastText,
-          c.setHighContrastText,
-          c,
-        ),
-        _toggleRow(
-          'Color-Blind Friendly Focus Ring',
-          'Uses high-visibility gold focus outlines across every control.',
-          c.colorBlindFocus,
-          c.setColorBlindFocus,
-          c,
-        ),
-        _sliderRow(
-          'Font Size Scaling',
-          '${(c.fontScale * 100).round()}%',
-          c.fontScale,
-          0.85,
-          1.30,
-          c.setFontScale,
-          c,
-        ),
-        _sliderRow(
-          'TV Safe Area — Horizontal Overscan',
-          '${c.overscanX.round()} px',
-          c.overscanX,
-          0,
-          72,
-          (v) => c.setOverscan(v, c.overscanY),
-          c,
-        ),
-        _sliderRow(
-          'TV Safe Area — Vertical Overscan',
-          '${c.overscanY.round()} px',
-          c.overscanY,
-          0,
-          56,
-          (v) => c.setOverscan(c.overscanX, v),
-          c,
-        ),
-        _sliderRow(
-          'Ambient Screensaver Idle Timeout',
+          'Idle Screensaver',
           c.screensaverIdleMinutes == 0 ? 'Off' : '${c.screensaverIdleMinutes} min',
           c.screensaverIdleMinutes.toDouble(),
           0,
           30,
           (v) => c.setScreensaverIdleMinutes(v.round()),
-          c,
+          cs,
         ),
       ],
     );
   }
 
-  Widget _buildSystemBackup(LauncherController c) {
-    final isLight = c.isLightTheme;
-    final fg = tvTextPrimary(isLight);
-    final sub = tvTextSecondary(isLight);
-
+  Widget _buildSystem(LauncherController c, ColorScheme cs) {
+    final st = c.systemStatus;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _heading('Android TV Quick System Settings', fg),
+        _heading('Android TV Quick Settings', cs),
         const SizedBox(height: 10),
         Wrap(
           spacing: 10,
@@ -722,101 +430,85 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ('Sound', Icons.volume_up_rounded, 'sound'),
               ('Storage', Icons.storage_rounded, 'storage'),
               ('Apps', Icons.apps_rounded, 'apps'),
-              ('Accessibility', Icons.accessibility_rounded, 'accessibility'),
-              ('Date & Time', Icons.schedule_rounded, 'date'),
-              ('Unknown Sources', Icons.security_rounded, 'install_unknown'),
-              ('Developer', Icons.code_rounded, 'developer'),
               ('All Settings', Icons.settings_rounded, 'settings'),
             ])
-              TvGlassPillButton(
+              ExpressiveButton(
                 label: label,
                 icon: icon,
-                isLightTheme: isLight,
+                reducedMotion: c.reducedMotion,
                 onPressed: () => PlatformBridge.openSystemSettings(sec),
               ),
           ],
         ),
-        const SizedBox(height: 22),
-        _heading('Local Backup & Restore (JSON)', fg, small: true),
+        const SizedBox(height: 20),
+        _heading('Device & Storage', cs, small: true),
         const SizedBox(height: 8),
+        Text(
+          '${st.deviceModel} • Android ${st.androidVersion} • ${st.networkType} • '
+          'Storage free: ${SystemStatus.formatBytes(st.freeStorageBytes)} / ${SystemStatus.formatBytes(st.totalStorageBytes)}',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 20),
+        _heading('Backup & Reset', cs, small: true),
+        const SizedBox(height: 10),
         Wrap(
           spacing: 10,
           runSpacing: 10,
           children: [
-            TvGlassPillButton(
-              label: 'Export Backup JSON',
+            ExpressiveButton(
+              label: 'Export JSON',
               icon: Icons.file_download_rounded,
               isPrimary: true,
-              accentColor: c.accentColor,
-              isLightTheme: isLight,
+              reducedMotion: c.reducedMotion,
               onPressed: c.exportBackupToFile,
             ),
-            TvGlassPillButton(
-              label: 'Import Backup JSON',
+            ExpressiveButton(
+              label: 'Import JSON',
               icon: Icons.file_upload_rounded,
-              isLightTheme: isLight,
+              reducedMotion: c.reducedMotion,
               onPressed: c.importBackupFromFile,
             ),
-            TvGlassPillButton(
-              label: 'Copy JSON',
-              icon: Icons.copy_rounded,
-              isLightTheme: isLight,
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: c.exportBackupJson()));
-                c.showToast('Full JSON backup copied to clipboard');
-              },
-            ),
-            TvGlassPillButton(
+            ExpressiveButton(
               label: 'Reset Layout',
               icon: Icons.restore_rounded,
-              accentColor: const Color(0xFFFF6B6B),
-              isLightTheme: isLight,
+              isDestructive: true,
+              reducedMotion: c.reducedMotion,
               onPressed: c.resetLayout,
             ),
           ],
         ),
-        const SizedBox(height: 24),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: isLight ? 0.45 : 0.08),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'CrateLauncher v2.0.0  •  FOSS & Privacy First',
-                style: TextStyle(
-                  fontSize: 15 * c.fontScale,
-                  fontWeight: FontWeight.w700,
-                  color: fg,
-                ),
+        const SizedBox(height: 20),
+        _heading('Startup App', cs, small: true),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ExpressiveButton(
+              label: 'None',
+              isPrimary: c.startupPackage.isEmpty,
+              reducedMotion: c.reducedMotion,
+              onPressed: () => c.setStartupPackage(''),
+            ),
+            for (final app in c.visibleApps.take(6))
+              ExpressiveButton(
+                label: c.displayLabelFor(app),
+                isPrimary: c.startupPackage == app.packageName,
+                reducedMotion: c.reducedMotion,
+                onPressed: () => c.setStartupPackage(app.packageName),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '• Zero ads, zero telemetry, zero trackers, no account required.\n'
-                '• Works completely offline without Google Play Services.\n'
-                '• Built 100% natively in Flutter/Dart with custom GLSL liquid-glass shaders.\n'
-                '• MIT Open Source License  •  Local-only JSON backup.',
-                style: TextStyle(fontSize: 12.5 * c.fontScale, color: sub, height: 1.5),
-              ),
-            ],
-          ),
+          ],
         ),
       ],
     );
   }
 
-  Widget _heading(String text, Color fg, {bool small = false}) => Text(
+  Widget _heading(String text, ColorScheme cs, {bool small = false}) => Text(
     text,
-    style: TextStyle(
-      fontSize: (small ? 16 : 22) * widget.controller.fontScale,
-      fontWeight: FontWeight.w700,
-      color: fg,
-      letterSpacing: -0.4,
-    ),
+    style: (small
+            ? Theme.of(context).textTheme.titleMedium
+            : Theme.of(context).textTheme.headlineSmall)
+        ?.copyWith(color: cs.onSurface, fontWeight: FontWeight.w700),
   );
 
   Widget _toggleRow(
@@ -825,47 +517,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
     bool value,
     ValueChanged<bool> onChanged,
     LauncherController c,
-  ) {
-    final isLight = c.isLightTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 14 * c.fontScale,
-                    fontWeight: FontWeight.w600,
-                    color: tvTextPrimary(isLight),
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: 12 * c.fontScale,
-                    color: tvTextSecondary(isLight),
-                  ),
-                ),
-              ],
-            ),
+    ColorScheme cs,
+  ) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: cs.onSurface)),
+              Text(subtitle, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+            ],
           ),
-          const SizedBox(width: 12),
-          TvGlassPillButton(
-            label: value ? 'ON' : 'OFF',
-            isPrimary: value,
-            accentColor: c.accentColor,
-            isLightTheme: isLight,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            onPressed: () => onChanged(!value),
-          ),
-        ],
-      ),
-    );
-  }
+        ),
+        const SizedBox(width: 12),
+        ExpressiveButton(
+          label: value ? 'ON' : 'OFF',
+          isPrimary: value,
+          reducedMotion: c.reducedMotion,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          onPressed: () => onChanged(!value),
+        ),
+      ],
+    ),
+  );
 
   Widget _sliderRow(
     String label,
@@ -874,97 +550,77 @@ class _SettingsScreenState extends State<SettingsScreen> {
     double min,
     double max,
     ValueChanged<double> onChanged,
-    LauncherController c,
-  ) {
-    final isLight = c.isLightTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 240,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13.5 * c.fontScale,
-                fontWeight: FontWeight.w600,
-                color: tvTextPrimary(isLight),
-              ),
-            ),
+    ColorScheme cs,
+  ) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 180,
+          child: Text(label, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: cs.onSurface)),
+        ),
+        Expanded(
+          child: Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            onChanged: onChanged,
           ),
-          Expanded(
-            child: Slider(
-              value: value.clamp(min, max),
-              min: min,
-              max: max,
-              activeColor: c.accentColor,
-              onChanged: onChanged,
-            ),
+        ),
+        SizedBox(
+          width: 72,
+          child: Text(
+            badge,
+            textAlign: TextAlign.right,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(color: cs.primary),
           ),
-          SizedBox(
-            width: 78,
-            child: Text(
-              badge,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontSize: 12.5 * c.fontScale,
-                fontWeight: FontWeight.w700,
-                color: c.accentColor,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
 
-  Future<void> _addProfileDialog(BuildContext context, LauncherController c) async {
-    final ctrl = TextEditingController();
-    bool isKids = false;
-    final fg = tvTextPrimary(c.isLightTheme);
-    final sub = tvTextSecondary(c.isLightTheme);
+  Future<void> _editCityDialog(BuildContext context, LauncherController c) async {
+    final ctrl = TextEditingController(text: c.weatherCity);
+    final cs = Theme.of(context).colorScheme;
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => Dialog(
-          backgroundColor: Colors.transparent,
-          child: GlassSurface(
-            width: 400,
-            borderRadius: 28,
-            padding: const EdgeInsets.all(22),
-            frost: 26,
-            isLightTheme: c.isLightTheme,
+      builder: (ctx) => Dialog(
+        backgroundColor: cs.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+        child: SizedBox(
+          width: 400,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Create Profile', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: fg)),
+                Text('Weather City', style: Theme.of(ctx).textTheme.headlineSmall),
                 const SizedBox(height: 12),
                 TextField(
                   controller: ctrl,
                   autofocus: true,
-                  style: TextStyle(color: fg),
-                  decoration: InputDecoration(hintText: 'Profile name', hintStyle: TextStyle(color: sub)),
-                ),
-                const SizedBox(height: 12),
-                TvGlassPillButton(
-                  label: isKids ? 'Kids Profile: YES' : 'Kids Profile: NO',
-                  isPrimary: isKids,
-                  isLightTheme: c.isLightTheme,
-                  onPressed: () => setState(() => isKids = !isKids),
+                  decoration: InputDecoration(
+                    hintText: 'e.g. Mumbai, London, Tokyo',
+                    filled: true,
+                    fillColor: cs.surfaceContainerHighest,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    TvGlassPillButton(label: 'Cancel', isLightTheme: c.isLightTheme, onPressed: () => Navigator.pop(ctx)),
+                    ExpressiveButton(label: 'Cancel', onPressed: () => Navigator.pop(ctx)),
                     const SizedBox(width: 8),
-                    TvGlassPillButton(
-                      label: 'Create',
+                    ExpressiveButton(
+                      label: 'Save',
                       isPrimary: true,
-                      isLightTheme: c.isLightTheme,
                       onPressed: () {
-                        c.addProfile(ctrl.text, isKids, isKids ? 0xFFFFB24D : 0xFFA778FF);
+                        c.setWeatherCity(ctrl.text);
                         Navigator.pop(ctx);
                       },
                     ),
@@ -972,62 +628,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-    ctrl.dispose();
-  }
-
-  Future<void> _setPinDialog(BuildContext context, LauncherController c) async {
-    final ctrl = TextEditingController();
-    final fg = tvTextPrimary(c.isLightTheme);
-    final sub = tvTextSecondary(c.isLightTheme);
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: GlassSurface(
-          width: 380,
-          borderRadius: 28,
-          padding: const EdgeInsets.all(22),
-          frost: 26,
-          isLightTheme: c.isLightTheme,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Set 4-Digit PIN', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: fg)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                autofocus: true,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                style: TextStyle(color: fg, letterSpacing: 6),
-                decoration: InputDecoration(hintText: '1234', hintStyle: TextStyle(color: sub)),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TvGlassPillButton(label: 'Cancel', isLightTheme: c.isLightTheme, onPressed: () => Navigator.pop(ctx)),
-                  const SizedBox(width: 8),
-                  TvGlassPillButton(
-                    label: 'Save PIN',
-                    isPrimary: true,
-                    isLightTheme: c.isLightTheme,
-                    onPressed: () {
-                      if (ctrl.text.trim().length >= 4) {
-                        c.setPin(ctrl.text.trim());
-                      }
-                      Navigator.pop(ctx);
-                    },
-                  ),
-                ],
-              ),
-            ],
           ),
         ),
       ),

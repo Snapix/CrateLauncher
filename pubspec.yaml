@@ -1,7 +1,7 @@
 name: crate_launcher
-description: "CrateLauncher — Liquid-glass Android TV & Google TV launcher built with Flutter and Dart."
+description: "CrateLauncher — Material 3 Expressive animated Android TV & Google TV launcher built with Flutter."
 publish_to: 'none'
-version: 2.0.0+2
+version: 2.1.0+3
 
 environment:
   sdk: ^3.14.0
@@ -19,8 +19,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  shaders:
-    - shaders/fluid_glass.frag
-    - shaders/glass_surface.frag
-    - shaders/glass_group.frag
-    - shaders/ambient_backdrop.frag
+  fonts:
+    - family: ABeeZee
+      fonts:
+        - asset: assets/fonts/ABeeZee-Regular.ttf
+    - family: Lora
+      fonts:
+        - asset: assets/fonts/Lora-Variable.ttf

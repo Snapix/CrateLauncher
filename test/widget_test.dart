@@ -1,13 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:crate_launcher/glass/fluid_glass.dart';
-import 'package:crate_launcher/glass/glass_group.dart';
-import 'package:crate_launcher/glass/glass_lens.dart';
 import 'package:crate_launcher/main.dart';
 import 'package:crate_launcher/models/launcher_models.dart';
 import 'package:crate_launcher/state/launcher_controller.dart';
-import 'package:crate_launcher/ui/widgets/tv_focus_surface.dart';
+import 'package:crate_launcher/ui/widgets/expressive_clock.dart';
+import 'package:crate_launcher/ui/widgets/m3_expressive.dart';
 
 void main() {
   test('formatClock supports 24h and 12h modes', () {
@@ -18,31 +16,29 @@ void main() {
     expect(formatClock(midnight, use24Hour: false), '12:09 AM');
   });
 
-  test('LauncherController manages profiles, folders, rows, and backups', () {
+  test('LauncherController resolves M3 theme modes and backups cleanly', () {
     final controller = LauncherController();
-    expect(controller.activeProfile.name, 'Living Room');
-    controller.createFolder('Cinema', 0xFF7AD7FF);
-    expect(controller.activeFolders.any((f) => f.name == 'Cinema'), isTrue);
+    controller.setThemeMode(AppThemeMode.light);
+    controller.setThemeContrast(ThemeContrast.high);
+    final lightHigh = controller.buildThemeData(Brightness.dark);
+    expect(lightHigh.colorScheme.brightness, Brightness.light);
+    expect(lightHigh.colorScheme.primary, const Color(0xff002b5d));
 
-    final cinema = controller.activeFolders.firstWhere((f) => f.name == 'Cinema');
-    controller.toggleAppInFolder(cinema.id, 'org.videolan.vlc');
-    expect(
-      controller.activeFolders
-          .firstWhere((f) => f.id == cinema.id)
-          .packages,
-      contains('org.videolan.vlc'),
-    );
+    controller.setThemeMode(AppThemeMode.dark);
+    controller.setThemeContrast(ThemeContrast.standard);
+    final darkStd = controller.buildThemeData(Brightness.light);
+    expect(darkStd.colorScheme.brightness, Brightness.dark);
+    expect(darkStd.colorScheme.primary, const Color(0xffaac7ff));
 
-    controller.setThemeMode(AppThemeMode.amoled);
-    controller.setGridColumns(5);
+    controller.setClockStyle(ClockDisplayStyle.analog);
     final json = controller.exportBackupJson();
-    expect(json, contains('"themeMode": "amoled"'));
-    expect(json, contains('"gridColumns": 5'));
+    expect(json, contains('"clockStyle": "analog"'));
+    expect(json, contains('"themeMode": "dark"'));
 
     controller.dispose();
   });
 
-  testWidgets('CrateLauncher renders all tabs and overlays cleanly at 720p TV size', (
+  testWidgets('CrateLauncher M3 Expressive renders all tabs and overlays cleanly at 720p', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 720);
@@ -54,28 +50,23 @@ void main() {
     await tester.pumpWidget(CrateLauncherApp(controller: controller));
     await tester.pump();
 
-    expect(find.text('Crate'), findsAtLeastNWidgets(1));
-    expect(find.byType(GlassGroup), findsOneWidget);
-    expect(find.byType(GlassLens), findsAtLeastNWidgets(1));
-    expect(find.byType(FluidGlass), findsAtLeastNWidgets(1));
+    expect(find.text('Crate'), findsOneWidget);
+    expect(find.byType(ExpressiveSegmentedBar), findsOneWidget);
+    expect(find.byType(ExpressiveClockWidget), findsOneWidget);
 
-    // Pump every tab and overlay to confirm zero RenderFlex overflow exceptions.
     for (final tab in LauncherTab.values) {
       controller.setActiveTab(tab);
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 350));
     }
 
     controller.setActiveTab(LauncherTab.settings);
     await tester.pump();
     expect(find.text('Default Launcher Setup'), findsOneWidget);
-    // Confirm zero liquid-glass editing controls exist
-    expect(find.text('Adjust Blur Radius'), findsNothing);
-    expect(find.text('Solid Fallback'), findsNothing);
 
-    // Onboarding wizard
+    // Onboarding
     controller.reopenOnboarding();
     await tester.pump();
-    expect(find.text('Welcome to CrateLauncher'), findsOneWidget);
+    expect(find.text('Set as Default Launcher'), findsAtLeastNWidgets(1));
     controller.completeOnboarding();
     await tester.pump();
 
@@ -93,10 +84,10 @@ void main() {
     controller.handleBackButton();
     await tester.pump();
 
-    // Screensaver overlay
+    // Ambient Clock Screensaver
     controller.startScreensaver();
     await tester.pump();
-    expect(find.byType(FluidGlass), findsAtLeastNWidgets(1));
+    expect(find.byType(ExpressiveClockWidget), findsAtLeastNWidgets(1));
     controller.handleBackButton();
     await tester.pump();
 

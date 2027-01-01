@@ -1,22 +1,21 @@
 # CrateLauncher
 
-A liquid-glass, Apple TV-inspired **Android TV / Google TV** launcher built natively in **Flutter & Dart** with real GLSL fragment shaders (`Impeller`), zero ads, zero telemetry, and full offline-first support.
+A clean, smooth, fully animated **Material 3 Expressive** launcher for **Android TV / Google TV**, built natively with **Flutter & Dart** and powered by your custom Material Theme Builder palette (`Lora` + `ABeeZee` fonts bundled offline).
 
-## Liquid-Glass Components (Flutter-Native GLSL)
+## Highlights
 
-- **`FluidGlass`** (`shaders/fluid_glass.frag`) — 3D raymarched SDF crystal with 7 morphing shapes (`lens`, `blob`, `cube`, `pill`, `torus`, `prism`, `diamond`), refraction, chromatic dispersion, Fresnel reflections, studio lighting, caustic shadow, and spring-damper physics.
-- **`GlassSurface`** (`shaders/glass_surface.frag`) — Real `BackdropFilter` + `ImageFilter.shader` optical meniscus refraction, chromatic rim micro-fringe, specular highlights, adaptive tint, and D-pad focus aura.
-- **`GlassGroup`** (`shaders/glass_group.frag`) — Smooth-min metaball SDF liquid bridge merging adjacent nav pills and search controls.
-- **`GlassLens`** — Spring-driven sliding liquid pill indicator with velocity stretch and TV D-pad navigation.
-- **`AmbientBackdrop`** (`shaders/ambient_backdrop.frag`) — Live liquid-aurora animated canvas reacting to the focused app's dominant icon color and subtle D-pad parallax.
+- **Zero glass / zero blur overhead** — pure matte Material 3 Expressive tonal surfaces with organic scalloped animations, smooth 60 FPS even on low-RAM TV boxes.
+- **Material 3 Expressive Clock Widget** — breathing 12-lobe scalloped analog clock paired with animated `Lora` digital numerals (combined, analog-only, or digital-only modes) + OLED-safe ambient screensaver.
+- **Minimal Home Screen** — only the essentials: **Clock + Weather + Quick Media Widgets**, **Favorites Dock**, and **Apps Grid**.
+- **Shape-Morphing TV Remote Focus** — every card, button, and tab morphs smoothly with spring physics on D-pad navigation, long-press context menu support (`Open`, `Pin`, `Rename`, `Hide`, `App Info`, `Uninstall`), and full Back/Home support.
+- **Full Material Theme Contrast Support** — `Dark`, `Light`, `Auto`, and `AMOLED` modes with `Standard`, `Medium`, and `High` contrast schemes from Material Theme Builder.
+- **Offline-first & Private** — zero ads, zero telemetry, no account required, local JSON backup/restore.
 
-> Liquid-glass optical settings are hardcoded to maximum fidelity everywhere—no glass editing sliders or low-quality fallback toggles are exposed in Settings.
-
-## Install & Set as Default TV Launcher
+## Install & Set as Default TV Launcher (ADB)
 
 ```bash
-# Install the APK
-adb install -r build/app/outputs/flutter-apk/app-release.apk
+# Install APK
+adb install -r CrateLauncher-test.apk
 
 # Set CrateLauncher as default HOME launcher
 adb shell cmd package set-home-activity com.crate.snap/.MainActivity
@@ -25,16 +24,11 @@ adb shell cmd package set-home-activity com.crate.snap/.MainActivity
 adb shell cmd package resolve-activity --brief -c android.intent.category.HOME
 ```
 
-Optional (on Google TV / Android TV firmware that overrides the default Home selector):
+Optional (if stock Google TV / Android TV launcher overrides the Home role):
 
 ```bash
-# Disable stock Google TV launcher
 adb shell pm disable-user --user 0 com.google.android.apps.tv.launcherx
-
-# Or stock Android TV launcher
-adb shell pm disable-user --user 0 com.google.android.tvlauncher
-
-# Restore stock Google TV launcher anytime
+# Restore anytime:
 adb shell pm enable --user 0 com.google.android.apps.tv.launcherx
 ```
 
